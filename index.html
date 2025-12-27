@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Diabetes Care | Hệ thống dự đoán thông minh</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body { font-family: 'Poppins', sans-serif; background-color: #f0f2f5; }
+        .hero-section { background: linear-gradient(135deg, #0d6efd 0%, #0099ff 100%); color: white; padding: 60px 0 40px; margin-bottom: 40px; border-radius: 0 0 30px 30px; box-shadow: 0 10px 30px rgba(13, 110, 253, 0.2); }
+        .card { border: none; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.05); transition: transform 0.2s; }
+        .card:hover { transform: translateY(-2px); }
+        .card-header { background: white; border-bottom: 1px solid #eee; border-radius: 15px 15px 0 0 !important; font-weight: 700; padding: 20px; }
+        .nav-pills .nav-link { border-radius: 50px; padding: 10px 30px; font-weight: 600; color: #555; background: white; margin-right: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .nav-pills .nav-link.active { background-color: #0d6efd; color: white; box-shadow: 0 5px 15px rgba(13, 110, 253, 0.3); }
+        .upload-area { border: 2px dashed #ccc; padding: 40px; text-align: center; border-radius: 15px; cursor: pointer; background: #fafafa; transition: 0.3s; }
+        .upload-area:hover { border-color: #0d6efd; background: #eef7ff; }
+        .result-box { background: white; border-radius: 15px; padding: 30px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .bg-success-soft { background-color: #d1e7dd; color: #0f5132; }
+        .bg-danger-soft { background-color: #f8d7da; color: #842029; }
+        .bg-warning-soft { background-color: #fff3cd; color: #664d03; }
+        .section-title { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; color: #888; margin-top: 15px; margin-bottom: 10px; font-weight: 700; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+    </style>
+</head>
+<body>
+
+    <div class="hero-section text-center">
+        <div class="container">
+            <h1 class="display-4 fw-bold"><i class="fa-solid fa-heart-pulse me-2"></i>Smart Health Predictor</h1>
+            <p class="lead opacity-75">Hệ thống dự đoán nguy cơ tiểu đường bằng AI</p>
+        </div>
+    </div>
+
+    <div class="container pb-5">
+        
+        <ul class="nav nav-pills justify-content-center mb-5" id="pills-tab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link {{ 'active' if active_tab == 'single' else '' }}" id="pills-single-tab" data-bs-toggle="pill" data-bs-target="#pills-single" type="button" role="tab">
+                    <i class="fa-solid fa-user me-2"></i>Dự đoán Cá nhân
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link {{ 'active' if active_tab == 'csv' else '' }}" id="pills-csv-tab" data-bs-toggle="pill" data-bs-target="#pills-csv" type="button" role="tab">
+                    <i class="fa-solid fa-file-csv me-2"></i>Dự đoán Lô (CSV)
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="pills-tabContent">
+            
+            <div class="tab-pane fade {{ 'show active' if active_tab == 'single' else '' }}" id="pills-single" role="tabpanel">
+                <div class="row justify-content-center">
+                    
+                    <div class="col-lg-8">
+                        <div class="card mb-4">
+                            <div class="card-header text-primary"><i class="fa-solid fa-clipboard-list me-2"></i>Thông tin sức khỏe chi tiết</div>
+                            <div class="card-body p-4">
+                                <form action="/predict" method="POST" id="predictForm">
+                                    
+                                    <div class="section-title">I. Chỉ số & Lối sống</div>
+                                    <div class="row g-3">
+                                        {% set yesno_fields = [
+                                            ("HighBP","Cao huyết áp"), ("HighChol","Cholesterol cao"),
+                                            ("CholCheck","Đã KT Cholesterol"), ("Smoker","Hút thuốc"),
+                                            ("Stroke","Tiền sử đột quỵ"), ("HeartDiseaseorAttack","Bệnh tim mạch"),
+                                            ("PhysActivity","Hoạt động thể chất"), ("Fruits","Ăn hoa quả hàng ngày"),
+                                            ("Veggies","Ăn rau xanh hàng ngày"), ("HvyAlcoholConsump","Uống rượu bia nhiều"),
+                                            ("AnyHealthcare","Có BHYT"), ("NoDocbcCost","Kiêng khám vì chi phí"),
+                                            ("DiffWalk","Khó khăn đi lại")
+                                        ] %}
+
+                                        {% for code, label in yesno_fields %}
+                                        <div class="col-md-6">
+                                            <label class="form-label">{{ label }}</label>
+                                            <select name="{{ code }}" class="form-select">
+                                                <option value="0" {{ 'selected' if old_data and old_data[code] == 0 else '' }}>Không</option>
+                                                <option value="1" {{ 'selected' if old_data and old_data[code] == 1 else '' }}>Có</option>
+                                            </select>
+                                        </div>
+                                        {% endfor %}
+
+                                        <div class="col-md-6">
+                                            <label class="form-label">Giới tính</label>
+                                            <select name="Sex" class="form-select">
+                                                <option value="0" {{ 'selected' if old_data and old_data['Sex']==0 else '' }}>Nữ</option>
+                                                <option value="1" {{ 'selected' if old_data and old_data['Sex']==1 else '' }}>Nam</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="section-title mt-4">II. Sức khỏe thể chất & Tinh thần</div>
+                                    <div class="row g-3">
+                                        <div class="col-md-4">
+                                            <label class="form-label">Chỉ số BMI</label>
+                                            <input type="number" name="BMI" class="form-control" value="{{ old_data['BMI'] if old_data else '' }}" required placeholder="VD: 24">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label">Sức khỏe tâm thần (0-30 ngày)</label>
+                                            <input type="number" name="MentHlth" class="form-control" min="0" max="30" value="{{ old_data['MentHlth'] if old_data else '0' }}">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label">Sức khỏe thể chất (0-30 ngày)</label>
+                                            <input type="number" name="PhysHlth" class="form-control" min="0" max="30" value="{{ old_data['PhysHlth'] if old_data else '0' }}">
+                                        </div>
+                                    </div>
+
+                                    <div class="section-title mt-4">III. Thông tin xã hội</div>
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label">Sức khỏe tổng quát</label>
+                                            <select name="GenHlth" class="form-select">
+                                                <option value="1">1 - Rất tốt</option>
+                                                <option value="2">2 - Tốt</option>
+                                                <option value="3" selected>3 - Bình thường</option>
+                                                <option value="4">4 - Kém</option>
+                                                <option value="5">5 - Rất kém</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label">Độ tuổi</label>
+                                            <select name="Age" class="form-select">
+                                                {% for i in range(1, 14) %}
+                                                <option value="{{ i }}" {{ 'selected' if old_data and old_data['Age'] == i else '' }}>Nhóm {{ i }} ({{ 18 + (i-1)*5 }} - {{ 24 + (i-1)*5 }} tuổi)</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label">Trình độ học vấn</label>
+                                            <select name="Education" class="form-select">
+                                                <option value="1">1 - Chưa học / Tiểu học</option>
+                                                <option value="2">2 - THCS (Cấp 2)</option>
+                                                <option value="3">3 - THPT (Cấp 3)</option>
+                                                <option value="4">4 - Cao đẳng / Đại học</option>
+                                                <option value="5">5 - Sau đại học</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label">Thu nhập (Thang 1-8)</label>
+                                            <select name="Income" class="form-select">
+                                                <option value="1">Mức 1 (Thấp nhất)</option>
+                                                <option value="2">Mức 2</option>
+                                                <option value="3">Mức 3</option>
+                                                <option value="4">Mức 4</option>
+                                                <option value="5" selected>Mức 5 (Trung bình)</option>
+                                                <option value="6">Mức 6</option>
+                                                <option value="7">Mức 7</option>
+                                                <option value="8">Mức 8 (Cao nhất)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="d-flex justify-content-between mt-5">
+                                        <button type="button" class="btn btn-outline-secondary rounded-pill px-4" onclick="fillSample()">
+                                            <i class="fa-solid fa-magic me-2"></i>Dữ liệu mẫu
+                                        </button>
+                                        <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold">
+                                            <i class="fa-solid fa-stethoscope me-2"></i>Dự đoán ngay
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    {% if single_result %}
+                    <div class="col-lg-4">
+                        <div class="card result-box h-100" id="resultSection">
+                            <h4 class="text-uppercase text-muted fs-6 ls-1">Kết quả phân tích</h4>
+                    
+                            <div style="height: 250px; position: relative;" class="my-3">
+                                <canvas id="riskChart"></canvas>
+                            </div>
+                    
+                            <span class="badge bg-{{ single_result.class }} fs-5 px-4 py-2 mb-3">{{ single_result.level }}</span>
+                            <p class="text-muted">{{ single_result.text }}</p>
+                        </div>
+                    </div>
+                    
+                    <script>
+                        document.addEventListener("DOMContentLoaded", function() {
+                            const ctx = document.getElementById('riskChart').getContext('2d');
+                            const prob = {{ single_result.probability }};
+                            const riskClass = "{{ single_result.class }}";
+
+                            let chartColor;
+                            if (riskClass === 'success') chartColor = '#198754';
+                            else if (riskClass === 'warning') chartColor = '#ffc107';
+                            else chartColor = '#dc3545';
+
+                            const centerTextPlugin = {
+                                id: 'centerText',
+                                beforeDraw: function(chart) {
+                                    var width = chart.width,
+                                        height = chart.height,
+                                        ctx = chart.ctx;
+
+                                    ctx.restore();
+                                    ctx.font = "bold 2.5rem 'Poppins', sans-serif";
+                                    ctx.textBaseline = "middle";
+                                    ctx.textAlign = "center";
+                                    ctx.fillStyle = "#333";
+
+                                    var text = prob + "%",
+                                        textX = width / 2,
+                                        textY = height / 2 + 5;
+
+                                    ctx.fillText(text, textX, textY);
+                                    ctx.save();
+                                }
+                            };
+
+                            new Chart(ctx, {
+                                type: 'doughnut',
+                                data: {
+                                    labels: ['Nguy cơ', 'An toàn'],
+                                    datasets: [{
+                                        data: [prob, 100 - prob],
+                                        backgroundColor: [chartColor, '#f0f0f0'],
+                                        borderWidth: 0,
+                                        hoverOffset: 4
+                                    }]
+                                },
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    cutout: '75%',
+                                    plugins: { legend: { display: false }, tooltip: { enabled: false } }
+                                },
+                                plugins: [centerTextPlugin]
+                            });
+
+                            document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+                        });
+                    </script>
+                    {% endif %} </div>
+            </div>
+
+            <div class="tab-pane fade {{ 'show active' if active_tab == 'csv' else '' }}" id="pills-csv" role="tabpanel">
+                <div class="row justify-content-center">
+                    <div class="col-lg-8">
+                        
+                        <div class="card mb-4">
+                            <div class="card-body p-5">
+                                <form action="/csv" method="POST" enctype="multipart/form-data" class="text-center">
+                                    <div class="upload-area mb-3" onclick="document.getElementById('fileInput').click()">
+                                        <i class="fa-solid fa-cloud-arrow-up fa-3x text-primary mb-3"></i>
+                                        <h5>Kéo thả hoặc chọn file CSV</h5>
+                                        <p class="text-muted small">Chấp nhận file định dạng .csv</p>
+                                        <input type="file" id="fileInput" name="file" hidden onchange="this.form.submit()">
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+
+                        {% if error %}
+                        <div class="alert alert-danger">
+                            <i class="fa-solid fa-triangle-exclamation me-2"></i> {{ error }}
+                        </div>
+                        {% endif %}
+
+                        {% if csv_preview %}
+                        <div class="card mb-4">
+                            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                                <span><i class="fa-solid fa-table me-2 text-primary"></i>Xem trước ({{ csv_rows }} dòng)</span>
+                                <a href="/csv_predict/{{ csv_filename }}" class="btn btn-success btn-sm rounded-pill px-4">
+                                    <i class="fa-solid fa-play me-1"></i> Chạy Dự Đoán
+                                </a>
+                            </div>
+                            <div class="card-body overflow-auto">
+                                {{ csv_preview | safe }}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        {% if csv_result %}
+                        <div class="card border-success border-2 shadow-sm">
+                            <div class="card-body text-center">
+                                <h3 class="text-success fw-bold mb-4">Hoàn tất xử lý!</h3>
+                                <div class="row mb-4">
+                                    <div class="col-6">
+                                        <div class="p-3 bg-danger-soft rounded">
+                                            <div class="display-6 fw-bold text-danger">{{ csv_result.yes_rate }}%</div>
+                                            <div class="small fw-bold text-uppercase">Nguy cơ</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="p-3 bg-success-soft rounded">
+                                            <div class="display-6 fw-bold text-success">{{ csv_result.no_rate }}%</div>
+                                            <div class="small fw-bold text-uppercase">An toàn</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="table-responsive mb-3 text-start" style="max-height: 300px; overflow-y: auto;">
+                                    {{ csv_result.table | safe }}
+                                </div>
+                                <a href="{{ csv_result.download_url }}" class="btn btn-primary btn-lg rounded-pill shadow">
+                                    <i class="fa-solid fa-download me-2"></i> Tải về kết quả
+                                </a>
+                            </div>
+                        </div>
+                        {% endif %}
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        function fillSample() {
+            const form = document.getElementById("predictForm");
+            
+            form.querySelectorAll("select").forEach(sel => {
+                sel.selectedIndex = Math.floor(Math.random() * sel.options.length);
+            });
+
+            form.querySelector("input[name='BMI']").value = Math.floor(Math.random() * (40 - 18) + 18);
+            form.querySelector("input[name='MentHlth']").value = Math.floor(Math.random() * 30);
+            form.querySelector("input[name='PhysHlth']").value = Math.floor(Math.random() * 30);
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
